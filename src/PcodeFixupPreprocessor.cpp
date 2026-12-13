@@ -156,37 +156,15 @@ static void walk_bb_regflow(RCore *core, RAnalFunction *fn,
 	});
 }
 
-void PcodeFixupPreprocessor::fixupSharedReturnJumpToRelocs(RAnalFunction *r2Func, Funcdata *ghFunc, RCore *core, R2Architecture &arch) {
-	RVecAnalRef *refs = r_anal_function_get_refs (r2Func);
-	RAnalRef *refi;
-	auto space = arch.getDefaultCodeSpace();
-#if 0
-	auto ops = ghFunc->getBasicBlocks();
-#endif
-	if (r_anal_function_is_noreturn_cpp (r2Func)) {
-		ghFunc->getFuncProto().setNoReturn(true);
+static bool is_tail_call(RCore *core, RAnalFunction *fcn, const RAnalBlock *bb, ut64 target, bool infer) {
+	// Follow jumps within the caller, including loops and shared blocks.
+	if (target == UT64_MAX || (!infer && target != bb->jump)) {
+		return false;
 	}
-	R_VEC_FOREACH (refs, refi) {
-		const char *impname = import_flag_at (core, refi->addr);
-		// Also fire on a tail `b` into ANY analyzed function start (named by the caller's own analysis or
-		// symbols), not just import/reloc veneers, so pdg renders `return X(args)`. Gated by r2ghidra.fixups.
-		bool localFunc = !impname && r_anal_get_function_at (core->anal, refi->addr) != NULL;
-		if (!impname && !localFunc) {
-			continue;
-		}
-		RAnalOp *op = r_core_anal_op (core, refi->at, 0);
-		if (!op) {
-			continue;
-		}
-		// a tail-branch into an import veneer reads as a returning call
-		if (op->type == R_ANAL_OP_TYPE_JMP) {
-			Address callAddr (space, refi->at);
-			R_LOG_INFO ("OverridingCallReturn %s", impname? normalize_callee (impname).c_str (): "(local fcn)");
-			ghFunc->getOverride().insertFlowOverride(callAddr, Override::CallReturn::NAME);
-		}
-		r_anal_op_free (op);
+	if (target == fcn->addr || r_anal_function_contains (fcn, target)) {
+		return false;
 	}
-	RVecAnalRef_free (refs);
+	return r_anal_get_function_at (core->anal, target) || (infer && import_flag_at (core, target));
 }
 
 static bool has_data_xref_at(RCore *core, ut64 addr) {
@@ -206,8 +184,7 @@ static bool has_data_xref_at(RCore *core, ut64 addr) {
 	return found;
 }
 
-// A call followed by a literal pool (data xref target) does not return; truncate flow so pdg stops instead of decoding the pool as code and emitting halt_baddata().
-void PcodeFixupPreprocessor::fixupNoreturnCallsBeforeData(RAnalFunction *r2Func, Funcdata *ghFunc, RCore *core, R2Architecture &arch) {
+void PcodeFixupPreprocessor::fixupControlFlow(RAnalFunction *r2Func, Funcdata *ghFunc, RCore *core, R2Architecture &arch, bool inferTailCalls) {
 	auto space = arch.getDefaultCodeSpace ();
 	const ut64 fcnMax = r_anal_function_max_addr (r2Func);
 	r_anal_function_bbs_foreach_cpp (r2Func, [&](RAnalBlock *bb) {
@@ -220,13 +197,19 @@ void PcodeFixupPreprocessor::fixupNoreturnCallsBeforeData(RAnalFunction *r2Func,
 			}
 			const int size = op->size;
 			const ut32 type = op->type & R_ANAL_OP_TYPE_MASK;
+			// A direct jump to a separate function ends the caller even when
+			// the debugger makes the entire callee readable to Sleigh.
+			const bool tailCall = op->type == R_ANAL_OP_TYPE_JMP && size > 0 && addr + size == bbend
+				&& is_tail_call (core, r2Func, bb, op->jump, inferTailCalls);
 			r_anal_op_free (op);
 			if (size < 1) {
 				break;
 			}
 			const ut64 next = addr + size;
-			if ((type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_UCALL)
-					&& next <= fcnMax && has_data_xref_at (core, next)) {
+			// A call immediately followed by a literal pool cannot fall through.
+			const bool beforeData = (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_UCALL)
+				&& next <= fcnMax && has_data_xref_at (core, next);
+			if (tailCall || beforeData) {
 				ghFunc->getOverride ().insertFlowOverride (Address (space, addr), Override::CallReturn::NAME);
 			}
 			addr = next;

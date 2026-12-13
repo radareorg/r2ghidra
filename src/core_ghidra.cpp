@@ -85,7 +85,7 @@ CV cfg_var_verbose    ("verbose",     "false",    "Show verbose warning messages
 CV cfg_var_casts      ("casts",       "false",    "Show type casts where needed");
 CV cfg_var_ccode      ("ccode",       "false",    "Emit clean C identifiers (bare import names, no fcn./sub. prefixes)");
 CV cfg_var_deadcode   ("deadcode",    "false",    "Include unused code and removed p-code metadata");
-CV cfg_var_fixups     ("fixups",      "false",    "Apply pcode fixups");
+CV cfg_var_fixups     ("fixups",      "false",    "Infer additional tail calls from import flags and function entries");
 CV cfg_var_inline     ("inline",      "true",     "Inline functions marked with the inline attribute");
 CV cfg_var_varargs    ("varargs",     "false",    "Recover printf-family varargs from literal format strings");
 CV cfg_var_vaformats  ("varargs.formats", "",     "Extra printf-style formatters for vararg recovery (bare names, comma separated)");
@@ -419,10 +419,7 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 	arch.getCore()->sleepBegin ();
 	auto action = arch.allacts.getCurrent ();
 
-	if (cfg_var_fixups.GetBool (core->config)) {
-		PcodeFixupPreprocessor::fixupSharedReturnJumpToRelocs(function, func, core, arch);
-	}
-	PcodeFixupPreprocessor::fixupNoreturnCallsBeforeData(function, func, core, arch);
+	PcodeFixupPreprocessor::fixupControlFlow (function, func, core, arch, cfg_var_fixups.GetBool (core->config));
 	PcodeFixupPreprocessor::fixupResolvedIndirectCalls(function, func, core, arch);
 	if (cfg_var_ccode.GetBool (core->config)) {
 		PcodeFixupPreprocessor::fixupImportCallDeindirection(function, func, core, arch);

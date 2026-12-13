@@ -88,6 +88,11 @@ pdgt
 pdgtj > function-tree.json
 ```
 
+When a basic block ends in a direct jump to a separate function identified
+by radare2, `pdg` treats it as a tail call. Jumps to blocks that belong to
+the current function stay local. Set `e r2ghidra.fixups=true` to also infer
+tail calls to imports or function entries when the block lacks a jump target.
+
 With radare2 ABI 163 or newer, `pdg` inlines analyzed callees whose `inline`
 attribute is set when `r2ghidra.inline` is enabled (the default):
 
@@ -191,6 +196,7 @@ The following config vars (for the `e` command) can be used to adjust r2ghidra's
     r2ghidra.cmt.cpp: C++ comment style
  r2ghidra.cmt.indent: Comment indent
    r2ghidra.deadcode: Include unused code and removed p-code metadata
+     r2ghidra.fixups: Infer additional tail calls from import flags and function entries
      r2ghidra.indent: Indent increment
      r2ghidra.inline: Inline functions marked with the inline attribute
        r2ghidra.lang: Custom Sleigh ID to override auto-detection (e.g. x86:LE:32:default)

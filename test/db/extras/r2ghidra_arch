@@ -510,6 +510,46 @@ EXPECT=<<EOF
 EOF
 RUN
 
+# Five conditional branches in the callee reach undecodable instructions.
+# Following them from the caller would exhaust Ghidra's bad instruction limit.
+NAME=arm64 debugger entry stops at a tail call into a separately analyzed function
+FILE=malloc://262144
+ARGS=-a arm -b 64 -m 0x10477cbf0
+CMDS=<<EOF
+wx e00300911fec7c921d0080d21e0080d2e0ad0014
+wx 7f2303d5fc6fbaa9fa6701a9f85f02a980eb005480eb005480eb005480eb005480eb0054c0035fd6 @ 0x1047a8380
+wx ffffffffffffffffffffffffffffffffffffffff @ 0x1047aa100
+e cfg.debug=true
+af
+afn target @ 0x1047a8380
+pdg
+EOF
+EXPECT=<<EOF
+
+void fcn.10477cbf0(void)
+
+{
+    target();
+    return;
+}
+
+EOF
+RUN
+
+NAME=arm64 follows a direct branch to another block in the same function
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 04000014
+wx 400580d2c0035fd6 @ 0x10
+af
+pdg~return
+EOF
+EXPECT=<<EOF
+    return 0x2a;
+EOF
+RUN
+
 NAME=arm import veneer tail call resolves to a named call
 FILE=bins/elf/bashbot.arm.gcc.O0.elf
 CMDS=<<EOF
