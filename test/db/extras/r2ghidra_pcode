@@ -17,6 +17,18 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pdgx includes indirect operations alongside the call at the same address
+FILE=bins/dectest64
+CMDS=<<EOF
+s main
+af
+pdgx~&seqnum,0x4011ac,is_dead="false"~?
+EOF
+EXPECT=<<EOF
+3
+EOF
+RUN
+
 NAME=pdgj exports retained p-code identities, opcodes and boolean dead state
 FILE=-
 ARGS=-a x86 -b 64

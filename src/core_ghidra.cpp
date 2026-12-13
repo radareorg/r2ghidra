@@ -498,7 +498,11 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 	if (mode == DecompileMode::XML) {
 		out_stream << "<result><function>";
 		{
-			PcodeXmlEncode enc(out_stream, *func);
+			// Funcdata::findOp excludes INDIRECT operations present in the XML.
+			PcodeSnapshot live;
+			live.capture (*func);
+			live.finish ();
+			PcodeXmlEncode enc (out_stream, live);
 			func->encode(enc, 0, true, true);
 		}
 		out_stream << "</function>";
