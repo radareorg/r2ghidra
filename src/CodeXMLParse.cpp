@@ -14,20 +14,26 @@
 #if R2_VERSION_NUMBER < 60104
 #error r2ghidra requires radare2 >= 6.1.4 for the rxml API
 #endif
+#include <algorithm>
 #include <sstream>
 #include <string>
+#include <string_view>
 
 using namespace ghidra;
 
 struct ParseCodeXMLContext {
 	ghidra::Funcdata *func;
 	std::map<uintm, PcodeOp *> ops;
+	std::map<ut64, RCodeMetaItem> operands;
+	CodeOffsets offsets;
+	ut64 lineAddress = UT64_MAX;
+	size_t lineStart = 0;
 	std::map<ut64, Varnode *> varnodes;
 	std::map<ut64, Symbol *> symbols;
 
-	explicit ParseCodeXMLContext(ghidra::Funcdata *func) : func (func) {
-		for (auto it=func->beginOpMain (); it != func->endOpMain (); it++) {
-			ops[it->first.getTime ()] = it->second;
+	ParseCodeXMLContext(ghidra::Funcdata *func, CodeOffsets offsets) : func (func), offsets (offsets) {
+		for (auto it = func->beginOpAlive (); it != func->endOpAlive (); ++it) {
+			ops[(*it)->getSeqNum ().getTime ()] = *it;
 		}
 		for (auto it = func->beginLoc (); it != func->endLoc (); it++) {
 			varnodes[(*it)->getCreateIndex ()] = *it;
@@ -42,91 +48,49 @@ struct ParseCodeXMLContext {
 			symbols[sym->getId ()] = sym;
 		}
 	}
+
+	PcodeOp *operation(RXmlNode *node) const {
+		ut64 ref = rxml_dom_attr_ullong (node, "opref", UT64_MAX);
+		if (ref == UT64_MAX || (uintm)ref != ref) {
+			return nullptr;
+		}
+		auto it = ops.find ((uintm)ref);
+		return it == ops.end ()? nullptr: it->second;
+	}
 };
 
-#define ANNOTATOR_PARAMS RXmlNode *node, ParseCodeXMLContext *ctx, std::vector<RCodeMetaItem> *out
-
-void AnnotateOpref(ANNOTATOR_PARAMS) {
-	const char *opref_str = rxml_dom_get_attribute(node, "opref");
-	if (!opref_str) {
-		return;
-	}
-	ut64 opref = r_num_get(NULL, opref_str);
-	if (opref == UT64_MAX) {
-		return;
-	}
-	auto opit = ctx->ops.find((uintm)opref);
-	if (opit == ctx->ops.end()) {
-		return;
-	}
-	auto op = opit->second;
-
-	out->emplace_back();
-	auto &annotation = out->back();
-	annotation = {};
-	annotation.type = R_CODEMETA_TYPE_OFFSET;
-	annotation.offset.offset = op->getAddr().getOffset();
+static RCodeMetaItem OffsetAnnotation(ut64 offset) {
+	RCodeMetaItem item = {};
+	item.type = R_CODEMETA_TYPE_OFFSET;
+	item.offset.offset = offset;
+	return item;
 }
 
-void AnnotateFunctionName(ANNOTATOR_PARAMS) {
-	const char *func_name = rxml_dom_child_value(node);
-	if (!func_name) {
-		return;
-	}
-	RCodeMetaItem annotation = {};
-	annotation.type = R_CODEMETA_TYPE_FUNCTION_NAME;
-	const char *opref_str = rxml_dom_get_attribute(node, "opref");
-	if (!opref_str) {
-		if (ctx->func->getName() == func_name) {
-			annotation.reference.name = strdup(ctx->func->getName().c_str());
-			annotation.reference.offset = ctx->func->getAddress().getOffset();
-			out->push_back(annotation);
-			// Code below makes an offset annotation for the function name(for the currently decompiled function)
-			RCodeMetaItem offsetAnnotation = {};
-			offsetAnnotation.type = R_CODEMETA_TYPE_OFFSET;
-			offsetAnnotation.offset.offset = annotation.reference.offset;
-			out->push_back(offsetAnnotation);
+static void AnnotateFunctionName(RXmlNode *node, Funcdata *func, PcodeOp *op, std::vector<RCodeMetaItem> &out) {
+	RCodeMetaItem item = {};
+	item.type = R_CODEMETA_TYPE_FUNCTION_NAME;
+	if (op) {
+		if (FuncCallSpecs *call = func->getCallSpecs (op)) {
+			item.reference.name = strdup (call->getName ().c_str ());
+			item.reference.offset = call->getEntryAddress ().getOffset ();
+			out.push_back (item);
 		}
-		return;
+	} else if (!rxml_dom_get_attribute (node, "opref")) {
+		const char *name = rxml_dom_child_value (node);
+		if (name && func->getName () == name) {
+			item.reference.name = strdup (name);
+			item.reference.offset = func->getAddress ().getOffset ();
+			out.push_back (item);
+			out.push_back (OffsetAnnotation (item.reference.offset));
+		}
 	}
-	ut64 opref = r_num_get(NULL, opref_str);
-	if (opref == UT64_MAX) {
-		return;
-	}
-	auto opit = ctx->ops.find((uintm)opref);
-	if (opit == ctx->ops.end()) {
-		return;
-	}
-	PcodeOp *op = opit->second;
-	FuncCallSpecs *call_func_spec = ctx->func->getCallSpecs(op);
-	if (call_func_spec) {
-		annotation.reference.name = strdup(call_func_spec->getName().c_str());
-		annotation.reference.offset = call_func_spec->getEntryAddress().getOffset();
-		out->push_back(annotation);
-	}
-}
-
-void AnnotateCommentOffset(ANNOTATOR_PARAMS) {
-	const char *off_str = rxml_dom_get_attribute(node, "off");
-	if (!off_str) {
-		return;
-	}
-	ut64 off = r_num_get(NULL, off_str);
-	if (off == UT64_MAX) {
-		return;
-	}
-	out->emplace_back();
-	auto &annotation = out->back();
-	annotation = {};
-	annotation.type = R_CODEMETA_TYPE_OFFSET;
-	annotation.offset.offset = off;
 }
 
 /**
  * Translate Ghidra's color annotations, which are essentially
  * loose token classes of the high level decompiled source code.
  **/
-void AnnotateColor(ANNOTATOR_PARAMS) {
+static void AnnotateColor(RXmlNode *node, std::vector<RCodeMetaItem> *out) {
 	int color = rxml_dom_attr_int(node, "color", -1);
 	if (color < 0) {
 		return;
@@ -158,11 +122,9 @@ void AnnotateColor(ANNOTATOR_PARAMS) {
 		type = R_SYNTAX_HIGHLIGHT_TYPE_GLOBAL_VARIABLE;
 		break;
 	case Emit::syntax_highlight::no_color:
-#if 1
 	case Emit::syntax_highlight::error_color:
 	case Emit::syntax_highlight::special_color:
-#endif
-default:
+	default:
 		return;
 	}
 	RCodeMetaItem annotation = {};
@@ -198,23 +160,17 @@ void AnnotateLocalVariable(Symbol *symbol, std::vector<RCodeMetaItem> *out) {
 	out->push_back (annotation);
 }
 
-void AnnotateVariable(ANNOTATOR_PARAMS) {
-	const char* varref_str = rxml_dom_get_attribute(node, "varref");
-	if (!varref_str) {
-		RXmlNode* parent = rxml_dom_parent(node);
-		const char *parent_name = rxml_dom_name(parent);
-		if (parent_name && !strcmp(parent_name, "vardecl")) {
-			const char* symref_str = rxml_dom_get_attribute(parent, "symref");
-			if (symref_str) {
-				ut64 symref = r_num_get(NULL, symref_str);
-				Symbol *symbol = ctx->symbols[symref];
-				AnnotateLocalVariable (symbol, out);
+static void AnnotateVariable(RXmlNode *node, ParseCodeXMLContext *ctx, std::vector<RCodeMetaItem> *out) {
+	ut64 varref = rxml_dom_attr_ullong (node, "varref", UT64_MAX);
+	if (varref == UT64_MAX) {
+		RXmlNode *parent = rxml_dom_parent (node);
+		const char *name = rxml_dom_name (parent);
+		if (name && !strcmp (name, "vardecl")) {
+			auto it = ctx->symbols.find (rxml_dom_attr_ullong (parent, "symref", UT64_MAX));
+			if (it != ctx->symbols.end ()) {
+				AnnotateLocalVariable (it->second, out);
 			}
 		}
-		return;
-	}
-	ut64 varref = r_num_get(NULL, varref_str);
-	if (varref == UT64_MAX) {
 		return;
 	}
 	auto varrefnode = ctx->varnodes.find(varref);
@@ -237,69 +193,90 @@ void AnnotateVariable(ANNOTATOR_PARAMS) {
 	}
 }
 
-static const std::map<std::string, std::vector<void (*)(ANNOTATOR_PARAMS)>> annotators = {
-	{ "statement", { AnnotateOpref } },
-	{ "op", { AnnotateOpref, AnnotateColor } },
-	{ "comment", { AnnotateCommentOffset, AnnotateColor } },
-	{ "variable", { AnnotateVariable, AnnotateColor } },
-	{ "funcname", { AnnotateFunctionName, AnnotateColor } },
-	{ "type", { AnnotateColor } },
-	{ "syntax", { AnnotateColor } }
-};
+static void FinishLine(ParseCodeXMLContext *ctx, RCodeMeta *code, size_t end) {
+	if (ctx->lineAddress != UT64_MAX && ctx->lineStart < end) {
+		RCodeMetaItem item = OffsetAnnotation (ctx->lineAddress);
+		item.start = ctx->lineStart;
+		item.end = end;
+		r_codemeta_add_item (code, &item);
+	}
+	ctx->lineAddress = UT64_MAX;
+	ctx->lineStart = end + 1;
+}
 
-/**
- * Ghidra returns an annotated AST of the decompiled high-level language code.
- * The AST is saved in XML format.
- *
- * This function is a DFS traversal over Ghidra's AST.
- * It parses some of the annotatations (e.g. decompilation offsets, token classes, ..)
- * and translates them into a suitable format
- * that can be natively saved in the RCodeMeta structure.
- **/
 static void ParseNode(RXmlNode *node, ParseCodeXMLContext *ctx, std::ostream &stream, RCodeMeta *code) {
-	if (rxml_dom_is_text(node)) {
-		char* cleaned = strdup(node->text ? node->text : "");
-		if (strlen(cleaned) > 1) {
-			r_str_trim(cleaned);
+	if (rxml_dom_is_text (node)) {
+		char *text = node->text;
+		if (text && *text) {
+			if (text[1]) {
+				r_str_trim (text);
+			}
+			stream << text;
 		}
-		stream << cleaned;
-		R_FREE(cleaned);
 		return;
 	}
 
+	const char *tag = rxml_dom_name (node);
+	if (!tag) {
+		return;
+	}
+	const std::string_view name (tag);
+	if (name == "break") {
+		if (ctx->offsets == CodeOffsets::Lines) {
+			FinishLine (ctx, code, stream.tellp ());
+		}
+		stream << "\n" << std::string (rxml_dom_attr_int (node, "indent", 0), ' ');
+		return;
+	}
+	PcodeOp *op = ctx->operation (node);
+	if (op && ctx->offsets == CodeOffsets::Lines) {
+		// Start highlighting a line as soon as its first instruction executes.
+		ctx->lineAddress = std::min<ut64> (ctx->lineAddress, op->getAddr ().getOffset ());
+	}
+	const size_t start = stream.tellp ();
+	for (RXmlNode *child = rxml_dom_first_child (node); child; child = rxml_dom_next_sibling (child)) {
+		ParseNode (child, ctx, stream, code);
+	}
+	const size_t end = stream.tellp ();
 	std::vector<RCodeMetaItem> annotations;
-
-	const char *name = rxml_dom_name(node);
-	if (name && !strcmp(name, "break")) {
-		stream << "\n";
-		int indent = rxml_dom_attr_int(node, "indent", 0);
-		stream << std::string(indent, ' ');
-	} else if (name) {
-		auto it = annotators.find(name);
-		if (it != annotators.end()) {
-			auto &callbacks = it->second;
-			for (auto &callback : callbacks) {
-				callback(node, ctx, &annotations);
+	if (op && ctx->offsets != CodeOffsets::Lines) {
+		ut64 addr = op->getAddr ().getOffset ();
+		RCodeMetaItem item = OffsetAnnotation (addr);
+		if (name == "statement" || name == "op") {
+			annotations.push_back (item);
+			if (ctx->offsets == CodeOffsets::Tokens) {
+				ctx->operands[addr] = {};
 			}
-			for (auto &annotation : annotations) {
-				annotation.start = stream.tellp();
-			}
+		} else if (ctx->offsets == CodeOffsets::Tokens) {
+			// Keep an operand range only if no statement or operator maps this address.
+			item.start = start;
+			item.end = end;
+			ctx->operands.try_emplace (addr, item);
 		}
 	}
-
-	for (RXmlNode *child = rxml_dom_first_child(node); child; child = rxml_dom_next_sibling(child)) {
-		ParseNode(child, ctx, stream, code);
+	if (name == "variable") {
+		AnnotateVariable (node, ctx, &annotations);
+	} else if (name == "funcname") {
+		AnnotateFunctionName (node, ctx->func, op, annotations);
+	} else if (name == "comment") {
+		ut64 off = rxml_dom_attr_ullong (node, "off", UT64_MAX);
+		if (off != UT64_MAX) {
+			annotations.push_back (OffsetAnnotation (off));
+		}
 	}
-
-	// an annotation applies for a node an all its children
+	if (name == "op" || name == "variable" || name == "funcname"
+			|| name == "comment" || name == "type" || name == "syntax") {
+		AnnotateColor (node, &annotations);
+	}
 	for (auto &annotation : annotations) {
-		annotation.end = stream.tellp();
-		r_codemeta_add_item(code, &annotation);
-		r_codemeta_item_fini(&annotation);
+		annotation.start = start;
+		annotation.end = end;
+		r_codemeta_add_item (code, &annotation);
+		r_codemeta_item_fini (&annotation);
 	}
 }
 
-R_API RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml) {
+RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml, CodeOffsets offsets) {
 	RXmlNode *doc = rxml_dom_parse(xml);
 	if (!doc) {
 		return nullptr;
@@ -310,10 +287,22 @@ R_API RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml) {
 		rxml_dom_free(doc);
 		return nullptr;
 	}
-	ParseCodeXMLContext ctx (func);
+	ParseCodeXMLContext ctx (func, offsets);
 	ParseNode (rxml_dom_first_child(doc), &ctx, ss, code);
 	rxml_dom_free(doc);
-	std::string str = ss.str ();
-	code->code = strdup (str.c_str ());
+	if (offsets == CodeOffsets::Lines) {
+		FinishLine (&ctx, code, ss.tellp ());
+	}
+	for (auto &[addr, item] : ctx.operands) {
+		if (item.start < item.end) {
+			r_codemeta_add_item (code, &item);
+		}
+	}
+	free (code->code);
+	code->code = strdup (ss.str ().c_str ());
 	return code;
+}
+
+R_API RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml) {
+	return ParseCodeXML (func, xml, CodeOffsets::Tokens);
 }

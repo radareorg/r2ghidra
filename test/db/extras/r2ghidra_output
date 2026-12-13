@@ -24,20 +24,20 @@ uint main(int argc,char **argv,char **envp)
                   |    
     0x08048566    |    sym.imp.printf("IOLI Crackme Level 0x05\n");
     0x08048572    |    sym.imp.printf("Password: ");
-    0x08048585    |    sym.imp.scanf(0x80486b2,&var_78h);
-    0x08048590    |    sym.check(&var_78h);
-    0x0804859b    |    return 0;
+    0x08048577    |    sym.imp.scanf(0x80486b2,&var_78h);
+    0x0804858a    |    sym.check(&var_78h);
+    0x08048595    |    return 0;
                   |}
                   |
 --
-CCu base64:Jg== @ 0x8048577
-CCu base64:bWFpbg== @ 0x8048540
-CCu base64:c3ltLmltcC5zY2FuZigweDgwNDg2YjIsJnZhcl83OGgp @ 0x8048585
-CCu base64:c3ltLmNoZWNrKCZ2YXJfNzhoKQ== @ 0x8048590
-CCu base64:cmV0dXJuIDA= @ 0x804859b
-CCu base64:c3ltLmltcC5wcmludGYoIklPTEkgQ3JhY2ttZSBMZXZlbCAweDA1XG4iKQ== @ 0x8048566
-CCu base64:c3ltLmltcC5wcmludGYoIlBhc3N3b3JkOiAiKQ== @ 0x8048572
-CCu base64:Jg== @ 0x804858a
+'@0x8048577'CCu base64:Jg==
+'@0x8048540'CCu base64:bWFpbg==
+'@0x8048585'CCu base64:c3ltLmltcC5zY2FuZigweDgwNDg2YjIsJnZhcl83OGgp
+'@0x8048590'CCu base64:c3ltLmNoZWNrKCZ2YXJfNzhoKQ==
+'@0x804859b'CCu base64:cmV0dXJuIDA=
+'@0x8048566'CCu base64:c3ltLmltcC5wcmludGYoIklPTEkgQ3JhY2ttZSBMZXZlbCAweDA1XG4iKQ==
+'@0x8048572'CCu base64:c3ltLmltcC5wcmludGYoIlBhc3N3b3JkOiAiKQ==
+'@0x804858a'CCu base64:Jg==
 --
 <result><function>
 <function name="main" size="92">
@@ -453,8 +453,8 @@ EXPECT=<<EOF
                           |    
     0x10000000000007cf    |    iVar1 = sym.imp.strlen("Hello");
     0x10000000000007de    |    iVar2 = sym.imp.strlen(" r2-folks");
-    0x10000000000007f6    |    dest = sym.imp.malloc(iVar2 + iVar1 + 1);
-    0x1000000000000804    |    if (dest != NULL) {
+    0x10000000000007ec    |    dest = sym.imp.malloc(iVar2 + iVar1 + 1);
+    0x10000000000007ff    |    if (dest != NULL) {
     0x1000000000000814    |        sym.imp.strcpy(dest,"Hello");
     0x1000000000000827    |        sym.imp.strcat(dest," r2-folks");
     0x1000000000000833    |        sym.imp.puts(dest);
@@ -794,10 +794,10 @@ EXPECT=<<EOF
     0x08048566    |    sym.imp.printf("IOLI Crackme Level 0x05\n");
     0x08048572    |    sym.imp.printf("Password: ");
     0x08048585    |    //scanf call here
-    0x08048585    |    sym.imp.scanf(0x80486b2,&var_78h);
-    0x08048590    |    sym.check(&var_78h);
+    0x08048577    |    sym.imp.scanf(0x80486b2,&var_78h);
+    0x0804858a    |    sym.check(&var_78h);
     0x0804859b    |    //main returns here
-    0x0804859b    |    return 0;
+    0x08048595    |    return 0;
                   |}
                   |
 EOF

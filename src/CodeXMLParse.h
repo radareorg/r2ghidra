@@ -7,10 +7,9 @@
 #include <funcdata.hh>
 #include <r_anal.h>
 
-//using namespace ghidra;
+enum class CodeOffsets { Statements, Tokens, Lines };
 
-//class Funcdata;
-
+RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml, CodeOffsets offsets);
 R_API RCodeMeta *ParseCodeXML(ghidra::Funcdata *func, const char *xml);
 
 #endif //R2GHIDRA_CODEXMLPARSE_H

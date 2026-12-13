@@ -42,19 +42,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdgj and pdg omit an overwritten assignment without adding state labels to C
+NAME=pdgo starts at the retained assignment and pdgj maps its operand
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 wx b801000000b82a000000c3
 af
-pdg~return
+pdgo~return
+pdgj~{annotations[9]}
 pdgj~{pcode_ops[0].offset}
 pdgj~{pcode_ops[1].offset}
 pdg~is_dead~?
 EOF
 EXPECT=<<EOF
-    return 0x2a;
+    0x00000005    |    return 0x2a;
+{"start":40,"end":44,"type":"offset","offset":5}
 5
 10
 0

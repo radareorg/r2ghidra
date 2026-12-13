@@ -521,9 +521,14 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 		// XXX: Can docFunction return unindented xml??
 		arch.print->docFunction(func);
 		if (mode != DecompileMode::XML) {
-			*out_code = ParseCodeXML(func, out_stream.str().c_str ());
+			CodeOffsets offsets = CodeOffsets::Statements;
+			if (mode == DecompileMode::OFFSET) {
+				offsets = CodeOffsets::Lines;
+			} else if (mode == DecompileMode::JSON || mode == DecompileMode::DEFAULT) {
+				offsets = CodeOffsets::Tokens;
+			}
+			*out_code = ParseCodeXML (func, out_stream.str ().c_str (), offsets);
 			if (!*out_code) {
-				std::cout << out_stream.str().c_str () << std::endl;
 				throw LowlevelError ("Failed to parse XML code from Decompiler");
 			}
 			if (mode == DecompileMode::JSON) {
@@ -583,56 +588,20 @@ static void DecompileCmd (RCore *core, DecompileMode mode) {
 			}
 			break;
 		case DecompileMode::DISASM:
-			{
-#if defined(R2_ABIVERSION) && R2_ABIVERSION >= 40
-				RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
-				char *s = r_codemeta_print_disasm (code, offsets, core->anal);
-				r_cons_print (core->cons, s);
-				free (s);
-				RVecCodeMetaOffset_free (offsets);
-#else
-				RVector *offsets = r_codemeta_line_offsets (code);
-				char *s = r_codemeta_print_disasm (code, offsets, core->anal);
-				r_cons_print (core->cons, s);
-				free (s);
-				r_vector_free (offsets);
-#endif
-			}
-			break;
 		case DecompileMode::OFFSET:
-			{
-#if defined(R2_ABIVERSION) && R2_ABIVERSION >= 40
-				RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
-#if R2_VERSION_NUMBER >= 60003
-				char *s = r_codemeta_print2 (code, offsets, core->anal);
-#else
-				char *s = r_codemeta_print (code, offsets);
-#endif
-				r_cons_print (core->cons, s);
-				free (s);
-				RVecCodeMetaOffset_free (offsets);
-#else
-				RVector *offsets = r_codemeta_line_offsets (code);
-#if R2_VERSION_NUMBER >= 60003
-				char *s = r_codemeta_print2 (code, offsets, core->anal);
-#else
-				char *s = r_codemeta_print (code, offsets);
-#endif
-				r_cons_print (core->cons, s);
-				free (s);
-				r_vector_free (offsets);
-#endif
-			}
-			break;
 		case DecompileMode::DEFAULT:
 			{
-#if R2_VERSION_NUMBER >= 60003
-				char *s = r_codemeta_print2 (code, nullptr, core->anal);
-#else
-				char *s = r_codemeta_print (code, nullptr);
-#endif
+				auto *offsets = mode == DecompileMode::DEFAULT? nullptr: r_codemeta_line_offsets (code);
+				char *s = mode == DecompileMode::DISASM
+					? r_codemeta_print_disasm (code, offsets, core->anal)
+					: r_codemeta_print2 (code, offsets, core->anal);
 				r_cons_print (core->cons, s);
 				free (s);
+#if defined(R2_ABIVERSION) && R2_ABIVERSION >= 40
+				RVecCodeMetaOffset_free (offsets);
+#else
+				r_vector_free (offsets);
+#endif
 			}
 			break;
 		case DecompileMode::STATEMENTS:
