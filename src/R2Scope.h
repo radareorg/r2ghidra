@@ -49,7 +49,7 @@ public:
 
 	Scope *buildSubScope(uint8 id, const string &nm) override;
 	void clear(void) override										{ cache->clear(); }
-	MapEntry *addSymbol(const string &name, Datatype *ct, const Address &addr, const Address &usepoint) override	{ return cache->addSymbol(name, ct, addr, usepoint); }
+	MapEntry *addSymbol(const string &name, Datatype *ct, const Address &addr, const Address &usepoint) override;
 	string buildVariableName(const Address &addr, const Address &pc, Datatype *ct,int4 &index,uint4 flags) const override { return cache->buildVariableName(addr,pc,ct,index,flags); }
 	string buildUndefinedName(void) const override					{ return cache->buildUndefinedName(); }
 	void setAttribute(Symbol *sym,uint4 attr) override				{ cache->setAttribute(sym,attr); }

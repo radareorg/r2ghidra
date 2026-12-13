@@ -458,6 +458,47 @@ ulong fcn.10000000(ulong param_1,ulong param_2)
 EOF
 RUN
 
+NAME=arm64 function at zero takes precedence over the Reset symbol
+FILE=malloc://8
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 00040091c0035fd6
+af
+pdg
+EOF
+EXPECT=<<EOF
+
+int64_t fcn.00000000(int64_t arg1)
+
+{
+    return arg1 + 1;
+}
+
+EOF
+RUN
+
+NAME=arm function at a nonzero exception vector preserves the other default symbols
+FILE=malloc://12
+ARGS=-a arm -b 32
+CMDS=<<EOF
+s 4
+wx 2a00a0e31eff2fe1
+af get_value
+pdg
+pdgd~?symbol name="Reset"
+EOF
+EXPECT=<<EOF
+
+uint get_value(void)
+
+{
+    return 0x2a;
+}
+
+1
+EOF
+RUN
+
 NAME=stop at noreturn call before data
 FILE=bins/elf/arm-stackchk
 CMDS=<<EOF

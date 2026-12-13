@@ -2607,13 +2607,13 @@ EOF
 EXPECT=<<EOF
 arg uint64_t * arg1 @ rdi
 0
-    return *in_RDI;
+    return *arg1;
 arg uint64_t * arg1 @ rdi
 0
-    return *in_RDI;
+    return *arg1;
 arg uint64_t * arg1 @ rdi
 0
-    return *in_RDI;
+    return *arg1;
 EOF
 EXPECT_ERR=<<EOF
 INFO: pdgw: wrote 1 types, 0 names
@@ -2646,10 +2646,10 @@ EOF
 EXPECT=<<EOF
 void transfer (double arg1);
 arg double arg1 @ xmm0
-    return in_XMM0_Da;
-uint32_t transfer (double arg1);
-    return SUB84(arg1,0);
-    return SUB84(arg1,0);
+    return arg1 & 0xffffffff;
+uint64_t transfer (double arg1);
+    return arg1 & 0xffffffff;
+    return arg1 & 0xffffffff;
 EOF
 EXPECT_ERR=<<EOF
 EOF

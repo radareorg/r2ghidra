@@ -98,6 +98,18 @@ Scope *R2Scope::buildSubScope(uint8 id, const string &nm) {
 	return new ScopeInternal(id, nm, arch);
 }
 
+MapEntry *R2Scope::addSymbol(const string &name, Datatype *ct, const Address &addr, const Address &usepoint) {
+	// Sleigh loads default symbols (e.g. ARM's Reset) before findFunction
+	// queries r2. Leave function entries free for lazy registration.
+	if (usepoint.isInvalid () && addr.getSpace () == arch->getDefaultCodeSpace ()) {
+		RCoreLock core (arch->getCore ());
+		if (r_anal_get_function_at (core->anal, addr.getOffset ())) {
+			return nullptr;
+		}
+	}
+	return cache->addSymbol (name, ct, addr, usepoint);
+}
+
 static Element *childAddr(Element *el, const std::string &name, const Address &addr) {
 	AddrSpace *space = addr.getSpace ();
 	if (space->getType () != IPTR_JOIN) {
@@ -735,11 +747,9 @@ FunctionSymbol *R2Scope::registerFunction(RAnalFunction *fcn) const {
 	}
 
 	auto childRegRange = [&](Element *e) {
-		// For reg args, add a range just before the function
-		// This prevents the arg to be assigned as a local variable in the decompiled function,
-		// which can make the code confusing to read.
-		// (Ghidra does the same)
-		Address rangeAddr(arch->getDefaultCodeSpace(), fcn->addr > 0 ? fcn->addr - 1 : 0);
+		// Ghidra looks up register inputs one byte before the entry point,
+		// wrapping within the code space for functions at address zero.
+		const Address rangeAddr = Address (arch->getDefaultCodeSpace (), fcn->addr) - 1;
 		child(e, "range", {
 				{ "space", rangeAddr.getSpace()->getName() },
 				{ "first", hex(rangeAddr.getOffset()) },
