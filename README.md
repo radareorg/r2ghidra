@@ -93,6 +93,12 @@ by radare2, `pdg` treats it as a tail call. Jumps to blocks that belong to
 the current function stay local. Set `e r2ghidra.fixups=true` to also infer
 tail calls to imports or function entries when the block lacks a jump target.
 
+Ghidra tolerates four bad instructions per function by default. Each failed
+decode ends that path with a warning. A fifth error aborts decompilation.
+Overlapping instructions also count toward the limit. Use
+`e r2ghidra.maxbaddata=32` to allow more errors or set it to `0` to stop
+on the first one. Raising the limit can give partial output with missing paths.
+
 With radare2 ABI 163 or newer, `pdg` inlines analyzed callees whose `inline`
 attribute is set when `r2ghidra.inline` is enabled (the default):
 
@@ -201,6 +207,7 @@ The following config vars (for the `e` command) can be used to adjust r2ghidra's
      r2ghidra.inline: Inline functions marked with the inline attribute
        r2ghidra.lang: Custom Sleigh ID to override auto-detection (e.g. x86:LE:32:default)
     r2ghidra.linelen: Max line length
+ r2ghidra.maxbaddata: Maximum bad instructions per function (0 aborts on the first)
  r2ghidra.maximplref: Maximum number of references to an expression before showing an explicit variable.
      r2ghidra.rawptr: Show unknown globals as raw addresses instead of variables
      r2ghidra.roprop: Propagate read-only constants (0,1,2,3,4)

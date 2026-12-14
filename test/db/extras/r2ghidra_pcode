@@ -182,3 +182,44 @@ true
 3
 EOF
 RUN
+
+# Five independent cbz branches each lead to an undecodable word.
+NAME=maxbaddata allows partial output at the configured limit
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000100b4010100b4020100b4030100b4040100b4c0035fd6
+wx ffffffffffffffffffffffffffffffffffffffff @ 0x20
+af
+e r2ghidra.maxbaddata
+pdgj~Bad instruction count exceeded~?
+e r2ghidra.maxbaddata=5
+pdg~halt_baddata~?
+pdg~return~?
+EOF
+EXPECT=<<EOF
+4
+1
+5
+1
+EOF
+RUN
+
+NAME=maxbaddata zero aborts on the first bad instruction
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 400000b4c0035fd6ffffffff
+af
+pdg~halt_baddata~?
+e r2ghidra.maxbaddata=0
+pdgj~Bad instruction count exceeded~?
+e r2ghidra.maxbaddata=0x100000000
+pdgj~r2ghidra.maxbaddata must be between~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN

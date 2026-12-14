@@ -79,6 +79,7 @@ CV cfg_var_nl_else    ("nl.else",     "false",    "Newline before else");
 #endif
 CV cfg_var_indent     ("indent",      "4",        "Indent increment");
 CV cfg_var_linelen    ("linelen",     "120",      "Max line length");
+CV cfg_var_maxbaddata ("maxbaddata",  "4",        "Maximum bad instructions per function (0 aborts on the first)");
 CV cfg_var_maximplref ("maximplref",  "2",        "Maximum number of references to an expression before showing an explicit variable.");
 CV cfg_var_rawptr     ("rawptr",      "true",     "Show unknown globals as raw addresses instead of variables");
 CV cfg_var_verbose    ("verbose",     "false",    "Show verbose warning messages while decompiling");
@@ -383,6 +384,11 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 	}
 	R2Architecture arch (core, cfg_var_sleighid.GetString (core->config));
 	DocumentStorage store = DocumentStorage ();
+	const ut64 maxBadData = cfg_var_maxbaddata.GetInt (core->config);
+	if (maxBadData > UT32_MAX) {
+		throw LowlevelError ("r2ghidra.maxbaddata must be between 0 and 4294967295");
+	}
+	arch.max_baddata = static_cast<uint4> (maxBadData);
 	arch.max_implied_ref = cfg_var_maximplref.GetInt (core->config);
 	arch.readonlypropagate = cfg_var_roprop.GetBool (core->config);
 	// ccode (clean C output) disables raw pointer globals so unknowns become named symbols
