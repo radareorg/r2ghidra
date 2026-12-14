@@ -15,8 +15,10 @@ foreach proc : ['DATA'] + proc_list
     continue
   endif
 
+  compiler = proc == 'AARCH64' ? files('compile_aarch64.py') : sleigh_compile
   custom_target('sleigh-' + proc,
-    command: [python, sleigh_compile, sleighc_exe, proc_dir / proc, '@OUTPUT@'],
+    command: [python, compiler, sleighc_exe, proc_dir / proc, '@OUTPUT@'],
+    depend_files: proc == 'AARCH64' ? files('AARCH64_poe2.slaspec') : [],
     output: 'sleigh-' + proc + '.stamp',
     build_by_default: true,
   )

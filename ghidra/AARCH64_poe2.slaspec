@@ -1,0 +1,21 @@
+@include "$(BASE_SPEC)"
+
+# FEAT_S1POE2. Keep the system state changes visible as opaque user operations.
+define pcodeop tchangef;
+define pcodeop tchangeb;
+
+TchangeIndex: "#"^imm7Low is b_1923=0x12 & imm7Low { export *[const]:8 imm7Low; }
+TchangeIndex: Rn_GPR64 is b_1923=0x10 & b_1011=0 & Rn_GPR64 { export Rn_GPR64; }
+
+TchangeNB: "" is b_17=0 { export 0:1; }
+TchangeNB: ", nb" is b_17=1 { export 1:1; }
+
+with : ImmS_ImmR_TestSet=1 & b_2431=0xd5 & b_1216=0 {
+:tchangef Rd_GPR64, TchangeIndex^TchangeNB is b_18=0 & Rd_GPR64 & TchangeIndex & TchangeNB {
+    Rd_GPR64 = tchangef(TchangeIndex, TchangeNB);
+}
+
+:tchangeb Rd_GPR64, TchangeIndex^TchangeNB is b_18=1 & Rd_GPR64 & TchangeIndex & TchangeNB {
+    Rd_GPR64 = tchangeb(TchangeIndex, TchangeNB);
+}
+}

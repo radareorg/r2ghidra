@@ -188,6 +188,11 @@ Full Sleigh IDs, such as `AARCH64:LE:64:v8A`, use the exact spelling listed by
 Aliases still require the corresponding Sleigh files to be installed; for
 example, `sh` needs the optional `SuperH4` processor, not the bundled `SuperH`.
 
+The bundled AArch64 languages decode `tchangef` and `tchangeb`. The decompiler
+shows them as opaque operations with a result register, an index and the NB
+flag. Use `pdgsd 1` to check the SLEIGH decoding if the native ARM disassembler
+shows `invalid`.
+
 The plugin leaves `cpus` unset because r2 treats a nonempty list as a strict
 allowlist, which would reject languages added through `r2ghidra.sleighhome`.
 Consequently, `e asm.cpu=?` and its CPU-name completion list are empty; use

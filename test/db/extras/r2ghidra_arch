@@ -550,6 +550,60 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=arm64 TCHANGE instructions decode index and NB operands
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 400090d5000094d5e50f92d52c0086d5ff0380d5890194d5
+pdgsd 6~tchange
+e r2ghidra.lang=AARCH64:LE:64:AppleSilicon
+pdgsd 6~tchange~?
+e r2ghidra.lang=AARCH64:BE:64:v8A
+pdgsd 6~tchange~?
+EOF
+EXPECT=<<EOF
+0x00000000: tchangef x0, #0x2
+0x00000004: tchangeb x0, #0x0
+0x00000008: tchangef x5, #0x7f, nb
+0x0000000c: tchangeb x12, x1, nb
+0x00000010: tchangef xzr, xzr
+0x00000014: tchangeb x9, #0xc
+6
+6
+EOF
+RUN
+
+NAME=arm64 pdg follows control flow through TCHANGE instructions
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 400000b4400090d5000094d5c0035fd6
+af
+pdg~tchange~?
+pdg~halt_baddata~?
+pdg~return~?
+EOF
+EXPECT=<<EOF
+2
+0
+1
+EOF
+RUN
+
+# Bits 10 and 12 are reserved in the register and immediate forms respectively.
+NAME=arm64 TCHANGE constructors reject reserved encodings
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 800000b4810000b4c0035fd61f2003d5000480d5001090d5
+af
+pdg~halt_baddata~?
+EOF
+EXPECT=<<EOF
+2
+EOF
+RUN
+
 NAME=arm import veneer tail call resolves to a named call
 FILE=bins/elf/bashbot.arm.gcc.O0.elf
 CMDS=<<EOF

@@ -61,6 +61,7 @@ sleighc: $(SLEIGHTC_OBJS) $(GHIDRA_OBJS)
 	$(CXX) $(CXXFLAGS) -o sleighc $(SLEIGHTC_OBJS) $(GHIDRA_OBJS) $(ZLIB_LDFLAGS) $(LDFLAGS)
 
 GHIDRA_SLEIGH_HOME=$(GHIDRA_HOME)/src/Processors
+PYTHON?=python3
 GHIDRA_SLEIGH_SLASPECS=$(GHIDRA_SLEIGH_HOME)/*.slaspec
 GHIDRA_SLEIGH_FILES=$(GHIDRA_SLEIGH_HOME)/*.cspec
 GHIDRA_SLEIGH_FILES+=$(GHIDRA_SLEIGH_HOME)/*.ldefs
@@ -72,6 +73,9 @@ GHIDRA_SLEIGH_FILES+=$(GHIDRA_SLEIGH_HOME)/*.pspec
 .PHONY: sleigh-build sleigh-force
 sleigh-build: sleighc ../ghidra-processors.txt
 	$(MAKE) $(addprefix sleigh-,$(sort DATA $(shell cat ../ghidra-processors.txt)))
+
+sleigh-AARCH64: sleighc sleigh-force
+	$(PYTHON) ../ghidra/compile_aarch64.py ./sleighc "$(GHIDRA_SLEIGH_HOME)/AARCH64"
 
 sleigh-%: sleighc sleigh-force
 	./sleighc -a "$(GHIDRA_SLEIGH_HOME)/$*"
