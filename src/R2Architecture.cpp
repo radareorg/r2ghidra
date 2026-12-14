@@ -74,9 +74,9 @@ std::string FilenameFromCore(RCore *core) {
 	return std::string();
 }
 
-R2Architecture::R2Architecture(RCore *core, const std::string &sleigh_id)
+R2Architecture::R2Architecture(RCore *core, const std::string &sleigh_id, RAnalFunction *skipInvalidIn)
 	: SleighArchitecture (FilenameFromCore (core), sleigh_id.empty () ? SleighIdFromCore (core) : sleigh_id, &std::cout),
-	coreMutex (core) {
+	coreMutex (core), skipInvalidIn (skipInvalidIn) {
 #if 1
 	collectSpecFiles(std::cerr);		///< Gather specification files in normal locations
 	auto langs = getLanguageDescriptions ();
@@ -295,7 +295,83 @@ std::string R2Architecture::registerNameFromAddress(const Address &addr, int4 si
 	return tolower (translate->getRegisterName (addr.getSpace (), addr.getOffset (), size));
 }
 
+// A SLEIGH NOP consumes the instruction and emits no p-code.
+class SkipInvalidSleigh final : public Sleigh {
+	R2Architecture &arch;
+	RAnalFunction *function;
+	std::set<ut64> &skipped;
+public:
+	SkipInvalidSleigh(R2Architecture &arch, RAnalFunction *function, std::set<ut64> &skipped)
+		: Sleigh (arch.loader, arch.context), arch (arch), function (function), skipped (skipped) {}
+
+	void initialize(DocumentStorage &store) override {
+		if (store.getTag ("sleigh")) {
+			return Sleigh::initialize (store);
+		}
+		// SleighArchitecture omits the .sla tag when its normal translator is cached.
+		const auto id = arch.archid.substr (0, arch.archid.rfind (':'));
+		for (const auto &lang : R2Architecture::getLanguageDescriptions ()) {
+			if (lang.getId () == id) {
+				std::string path;
+				SleighArchitecture::specpaths.findFile (path, lang.getSlaFile ());
+				Element tag (nullptr);
+				tag.setName ("sleigh");
+				tag.addContent (path.c_str (), 0, path.size ());
+				DocumentStorage local;
+				local.registerTag (&tag);
+				return Sleigh::initialize (local);
+			}
+		}
+		throw SleighError ("No sleigh specification for " + id);
+	}
+
+	int4 oneInstruction(PcodeEmit &emit, const Address &addr) const override {
+		// Check only the current decode. A bad delay slot must not discard a valid branch.
+		try {
+			instructionLength (addr);
+		} catch (const BadDataError &) {
+			const ut64 at = addr.getOffset ();
+			RCoreLock core (arch.getCore ());
+			RAnalBlock *bb = r_anal_function_bbget_in (core->anal, function, at);
+			if (!bb || addr.getSpace () != getDefaultCodeSpace ()) {
+				throw;
+			}
+			for (int i = 0; i < bb->ninstr; i++) {
+				if (r_anal_bb_opaddr_i (bb, i) != at) {
+					continue;
+				}
+				const ut64 size = r_anal_bb_size_i (bb, i);
+				const int maxSize = r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE);
+				const int4 align = getAlignment ();
+				if (!size || maxSize < 1 || size > (ut64)maxSize || align < 1 || at % align || size % align) {
+					throw;
+				}
+				// Don't treat filler returned for a failed IO read as an instruction.
+				std::vector<ut8> bytes (size);
+				if (r_io_nread_at (core->io, at, bytes.data (), size) != (int)size) {
+					throw;
+				}
+				skipped.insert (at);
+				return (int4)size;
+			}
+			throw;
+		}
+		return Sleigh::oneInstruction (emit, addr);
+	}
+};
+
+R2Architecture::~R2Architecture() {
+	// SleighArchitecture owns only the cached translators.
+	if (skipInvalidIn) {
+		delete translate;
+		translate = nullptr;
+	}
+}
+
 Translate *R2Architecture::buildTranslator(DocumentStorage &store) {
+	if (skipInvalidIn) {
+		return new SkipInvalidSleigh (*this, skipInvalidIn, skippedInvalid);
+	}
 	Translate *ret = SleighArchitecture::buildTranslator (store);
 	loadRegisters(ret);
 	return ret;

@@ -223,3 +223,63 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=skipinvalid treats known ARM64 instructions as NOPs only when enabled
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 200080d2ffffffff400580d2c0035fd6
+af
+e r2ghidra.skipinvalid
+pdg~halt_baddata~?
+e r2ghidra.skipinvalid=true
+e r2ghidra.maxbaddata=0
+pdg~Treated invalid
+pdg~return
+pdgj~as a NOP~?
+p8 4 @ 4
+e r2ghidra.skipinvalid=false
+pdgj~Bad instruction count exceeded~?
+EOF
+EXPECT=<<EOF
+false
+1
+//WARNING: Treated invalid instruction at 0x4 as a NOP
+    return 0x2a;
+1
+ffffffff
+1
+EOF
+RUN
+
+NAME=skipinvalid honors x86 instruction boundaries with a fresh translator
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx b80100000006b82a000000c3
+af
+e r2ghidra.skipinvalid=true
+pdg~Treated invalid
+pdg~return
+EOF
+EXPECT=<<EOF
+//WARNING: Treated invalid instruction at 0x5 as a NOP
+    return 0x2a;
+EOF
+RUN
+
+NAME=skipinvalid stops skipping at the end of r2 analysis
+FILE=-
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 200080d2ffffffffffffffff400580d2c0035fd6
+af
+e r2ghidra.skipinvalid=true
+pdg~Treated invalid
+pdg~halt_baddata~?
+EOF
+EXPECT=<<EOF
+//WARNING: Treated invalid instruction at 0x4 as a NOP
+1
+EOF
+RUN

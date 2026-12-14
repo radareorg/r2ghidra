@@ -8,6 +8,7 @@
 #include "architecture.hh"
 
 #include "RCoreMutex.h"
+#include <set>
 
 using namespace ghidra;
 
@@ -24,13 +25,16 @@ private:
 	std::vector<std::string> warnings;
 
 	bool rawptr = false;
+	RAnalFunction *const skipInvalidIn;
+	std::set<ut64> skippedInvalid;
 
 	void loadRegisters(const Translate *translate);
 	const VarnodeData *registerVarnodeFromR2Reg(const char *regname);
 	ProtoModel *buildProtoModelFromR2CC(const char *cc);
 
 public:
-	explicit R2Architecture(RCore *core, const std::string &sleigh_id);
+	explicit R2Architecture(RCore *core, const std::string &sleigh_id, RAnalFunction *skipInvalidIn = nullptr);
+	~R2Architecture() override;
 
 	RCoreMutex *getCore() { return &coreMutex; }
 
@@ -47,6 +51,7 @@ public:
 	static const std::vector<LanguageDescription> &getLanguageDescriptions();
 
 	void setRawPtr(bool rawptr) { this->rawptr = rawptr; }
+	const std::set<ut64> &getSkippedInvalid() const { return skippedInvalid; }
 
 protected:
 	Translate *buildTranslator(DocumentStorage &store) override;

@@ -80,6 +80,7 @@ CV cfg_var_nl_else    ("nl.else",     "false",    "Newline before else");
 CV cfg_var_indent     ("indent",      "4",        "Indent increment");
 CV cfg_var_linelen    ("linelen",     "120",      "Max line length");
 CV cfg_var_maxbaddata ("maxbaddata",  "4",        "Maximum bad instructions per function (0 aborts on the first)");
+CV cfg_var_skipinvalid ("skipinvalid", "false",   "Treat undecodable instructions of known size as NOPs during decompilation");
 CV cfg_var_maximplref ("maximplref",  "2",        "Maximum number of references to an expression before showing an explicit variable.");
 CV cfg_var_rawptr     ("rawptr",      "true",     "Show unknown globals as raw addresses instead of variables");
 CV cfg_var_verbose    ("verbose",     "false",    "Show verbose warning messages while decompiling");
@@ -382,7 +383,8 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 	if (!function) {
 		throw LowlevelError ("No function at this offset");
 	}
-	R2Architecture arch (core, cfg_var_sleighid.GetString (core->config));
+	RAnalFunction *skipInvalidIn = cfg_var_skipinvalid.GetBool (core->config)? function: nullptr;
+	R2Architecture arch (core, cfg_var_sleighid.GetString (core->config), skipInvalidIn);
 	DocumentStorage store = DocumentStorage ();
 	const ut64 maxBadData = cfg_var_maxbaddata.GetInt (core->config);
 	if (maxBadData > UT32_MAX) {
@@ -456,6 +458,9 @@ static void Decompile(RCore *core, ut64 addr, DecompileMode mode, std::stringstr
 	arch.getCore()->sleepEnd ();
 	if (res < 0) {
 		R_LOG_WARN ("break");
+	}
+	for (const auto at : arch.getSkippedInvalid ()) {
+		func->warningHeader ("Treated invalid instruction at " + hex (at) + " as a NOP");
 	}
 	if (cfg_var_verbose.GetBool (core->config)) {
 		for (const auto &warning : arch.getWarnings()) {
